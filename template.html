@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ble? - the daily Cardiff photo game</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--red:#c8102e;--green:#00843d;--ink:#1b1b1f;--paper:#faf7f2;--line:#e4ded3;--muted:#6b6660}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:3px solid var(--red);background:#fff}
+.logo{font:900 34px/1 Fraunces,Georgia,serif;letter-spacing:-1px;margin:0}.logo span{color:var(--red)}
+.sub{font-size:13px;color:var(--muted)}
+.hdr-r{display:flex;gap:8px;align-items:center}
+.pill{white-space:nowrap;background:var(--paper);border:2px solid var(--line);border-radius:999px;padding:3px 12px;font-weight:700;font-size:14px}
+main{max-width:1200px;margin:auto;padding:14px;display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
+@media(max-width:860px){main{grid-template-columns:1fr}#map{height:52vh!important}}
+.card{background:#fff;border:2px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 6px 20px #0000000d}
+#photoBox{position:relative;background:#111;aspect-ratio:4/3;display:grid;place-items:center}
+#photo{max-width:100%;max-height:100%;object-fit:contain;display:block;cursor:zoom-in;transition:opacity .3s}
+#photo.loading{opacity:0}
+#credit{font-size:12px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line)}#credit a{color:inherit}
+.dots{display:flex;gap:6px;padding:10px 12px}.dots i{flex:1;height:8px;border-radius:4px;background:var(--line)}.dots i.on{background:var(--ink)}
+.dots i.g{background:var(--green)}.dots i.y{background:#f2b705}.dots i.o{background:#f27405}.dots i.r{background:var(--red)}
+#map{height:min(70vh,620px);cursor:crosshair}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border-top:1px solid var(--line)}
+button{font:700 16px Inter,sans-serif;border:0;border-radius:12px;padding:11px 20px;background:var(--red);color:#fff;cursor:pointer;box-shadow:0 3px 0 #8a0b20}
+button:disabled{background:#bbb;box-shadow:0 3px 0 #999;cursor:not-allowed}
+button.alt{background:var(--ink);box-shadow:0 3px 0 #000}
+button:focus-visible{outline:3px solid #2b7bff;outline-offset:2px}
+#hint{color:var(--muted);font-size:14px}
+#result{padding:12px 14px;border-top:1px solid var(--line);animation:up .35s ease-out}
+#result h3{margin:0 0 2px;font:900 22px Fraunces,Georgia,serif}
+.pts{font:900 30px Fraunces,Georgia,serif;color:var(--green)}
+@keyframes up{from{transform:translateY(8px);opacity:0}}
+#end{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:2000}
+#end .card{max-width:440px;width:100%;padding:22px;text-align:center}
+#end h2{margin:0;font:900 30px Fraunces,Georgia,serif}
+.big{font:900 56px/1 Fraunces,Georgia,serif;margin:8px 0;color:var(--red)}
+.share{font-size:24px;letter-spacing:2px;margin:8px 0}
+.rows{text-align:left;font-size:14px;margin:10px 0;border-top:1px solid var(--line)}.rows div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.stats{display:flex;justify-content:center;gap:18px;margin:10px 0;font-size:13px;color:var(--muted)}.stats b{display:block;font-size:22px;color:var(--ink)}
+#zoom{position:fixed;inset:0;background:#000e;z-index:3000;display:grid;place-items:center;cursor:zoom-out}#zoom img{max-width:96vw;max-height:94vh}
+.leaflet-container{font:inherit}
+#testOut{white-space:pre-wrap;font-family:monospace;padding:16px}
+</style></head><body>
+<header><div><h1 class="logo">Ble<span>?</span></h1><div class="sub">Where in Cardiff was this photo taken?</div></div>
+<div class="hdr-r"><span class="pill" id="dayLbl"></span><span class="pill" id="scoreLbl">0</span></div></header>
+<main id="game">
+  <section class="card">
+    <div id="photoBox"><img id="photo" alt="Mystery photo somewhere in Cardiff" class="loading"></div>
+    <div class="dots" id="dots" aria-label="Rounds"></div>
+    <div id="credit"></div>
+    <div id="result" hidden aria-live="polite"></div>
+  </section>
+  <section class="card">
+    <div id="map" aria-label="Map of Cardiff. Click to place your guess."></div>
+    <div class="bar"><span id="hint">Tap the map to drop your pin</span><button id="go" disabled>Guess</button></div>
+  </section>
+</main>
+<div id="end" hidden><div class="card" role="dialog" aria-labelledby="endH"></div></div>
+<div id="zoom" hidden><img alt=""></div>
+<div id="testOut" hidden></div>
+<script>
+'use strict';
+// [title, lat, lon, image url, photographer, licence, file page]
+const P=__DATA__;
+const EPOCH=Date.UTC(2026,11,18),ROUNDS=5,BOUNDS=[[51.37,-3.40],[51.58,-3.02]];
+const $=id=>document.getElementById(id);
+
+// ---- pure helpers ----
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function perm(n,seed){const a=[...Array(n).keys()],r=rng(seed);for(let i=n-1;i>0;i--){const j=r()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+// each cycle is a fresh shuffle cut into days, so no photo repeats until every photo has been used
+function puzzle(day){const per=Math.floor(P.length/ROUNDS),c=Math.floor(day/per),s=day%per;return perm(P.length,9001+c).slice(s*ROUNDS,s*ROUNDS+ROUNDS)}
+function km(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+const points=d=>d<=0.1?1000:Math.round(1000*Math.exp(-(d-0.1)/1.5));
+const sq=p=>p>=800?'\u{1F7E9}':p>=500?'\u{1F7E8}':p>=200?'\u{1F7E7}':'\u{1F7E5}';
+const cls=p=>p>=800?'g':p>=500?'y':p>=200?'o':'r';
+const fmtD=d=>d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km';
+const dayNum=(now=new Date())=>Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-EPOCH)/864e5);
+const shareText=(day,res)=>'Ble? #'+(day+1)+' \u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F} '+res.reduce((a,r)=>a+r.p,0)+'/'+ROUNDS*1000+'\n'+res.map(r=>sq(r.p)).join('')+'\nhttps://noclasss.github.io/ble/';
+
+// ---- game ----
+const day=Math.max(0,dayNum()),ids=puzzle(day),KEY='ble-'+day;
+let round=0,res=JSON.parse(localStorage[KEY]||'[]'),guess=null,map,pin,layer;
+function initMap(){
+  map=L.map('map',{maxBounds:BOUNDS,maxBoundsViscosity:.8,minZoom:11}).setView([51.49,-3.19],12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+  layer=L.layerGroup().addTo(map);
+  map.on('click',e=>{if(round>=ROUNDS||$('result').hidden===false)return;guess=e.latlng;if(pin)pin.setLatLng(guess);else pin=L.marker(guess).addTo(map);$('go').disabled=false;$('hint').textContent='Happy? Press Guess'});
+}
+function dots(){$('dots').replaceChildren(...Array.from({length:ROUNDS},(_,i)=>{const d=document.createElement('i');d.className=res[i]?cls(res[i].p):i===round?'on':'';return d}))}
+function total(){return res.reduce((a,r)=>a+r.p,0)}
+function show(){
+  dots();$('scoreLbl').textContent=total()+' pts';
+  if(round>=ROUNDS)return end();
+  const p=P[ids[round]],img=$('photo');
+  img.classList.add('loading');img.onload=()=>img.classList.remove('loading');
+  img.onerror=()=>{img.alt='Photo failed to load. Skip with any guess.';img.classList.remove('loading')};
+  img.src=p[3];
+  $('credit').textContent='Round '+(round+1)+' of '+ROUNDS+' · Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
+  $('result').hidden=true;layer.clearLayers();if(pin){pin.remove();pin=null}guess=null;
+  $('go').textContent='Guess';$('go').disabled=true;$('hint').textContent='Tap the map to drop your pin';
+  map.setView([51.49,-3.19],12);
+}
+function reveal(){
+  const p=P[ids[round]],d=km(guess.lat,guess.lng,p[1],p[2]),pt=points(d);
+  res[round]={p:pt,d};localStorage[KEY]=JSON.stringify(res);
+  const ans=L.circleMarker([p[1],p[2]],{radius:9,color:'#fff',weight:3,fillColor:'#00843d',fillOpacity:1}).addTo(layer);
+  L.polyline([guess,[p[1],p[2]]],{color:'#c8102e',dashArray:'6 8',weight:3}).addTo(layer);
+  map.fitBounds(L.latLngBounds([guess,[p[1],p[2]]]).pad(.4),{maxZoom:16});
+  ans.bindTooltip(p[0],{permanent:true,direction:'top',offset:[0,-8]});
+  const r=$('result');r.replaceChildren();
+  const h=document.createElement('h3');h.textContent=p[0];
+  const s=document.createElement('div');s.innerHTML='<span class="pts"></span> &nbsp;<span class="d"></span>';
+  s.querySelector('.pts').textContent='+'+pt;s.querySelector('.d').textContent=fmtD(d)+' away'+(pt===1000?' \u{1F3AF} spot on!':'');
+  const a=document.createElement('a');a.href=p[6];a.target='_blank';a.rel='noopener';a.textContent='About this photo';a.style.fontSize='13px';
+  r.append(h,s,a);r.hidden=false;
+  $('credit').textContent='Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
+  round++;dots();$('scoreLbl').textContent=total()+' pts';
+  $('go').textContent=round>=ROUNDS?'See results':'Next photo';$('go').disabled=false;$('hint').textContent='';
+}
+function end(){
+  const st=JSON.parse(localStorage['ble-stats']||'{}');
+  if(!st[day]){st[day]=total();localStorage['ble-stats']=JSON.stringify(st)}
+  const all=Object.values(st),best=Math.max(...all),avg=Math.round(all.reduce((a,b)=>a+b,0)/all.length);
+  const c=$('end').firstChild,t=total(),txt=shareText(day,res);
+  c.innerHTML='<h2 id="endH"></h2><div class="big"></div><div class="share"></div><div class="rows"></div><div class="stats"></div><p></p><button id="copy">Copy result</button> <button class="alt" id="close">Look at the map</button><p class="sub" id="next"></p>';
+  c.querySelector('h2').textContent=t>=4000?'Proper Cardiffian! \u{1F409}':t>=2500?'Tidy! \u{1F44C}':t>=1200?'Not bad, butt':'Lost in the Bay? \u{1F643}';
+  c.querySelector('.big').textContent=t+' / '+ROUNDS*1000;
+  c.querySelector('.share').textContent=res.map(r=>sq(r.p)).join('');
+  c.querySelector('.rows').replaceChildren(...ids.map((id,i)=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=P[id][0];b.textContent=res[i]?res[i].p+' · '+fmtD(res[i].d):'-';d.append(a,b);return d}));
+  c.querySelector('.stats').innerHTML='<span><b></b>played</span><span><b></b>average</span><span><b></b>best</span>';
+  c.querySelectorAll('.stats b').forEach((b,i)=>b.textContent=[all.length,avg,best][i]);
+  c.querySelector('#copy').onclick=e=>{(navigator.share&&matchMedia('(pointer:coarse)').matches?navigator.share({text:txt}):navigator.clipboard.writeText(txt)).then(()=>e.target.textContent='Copied!').catch(()=>{})};
+  c.querySelector('#close').onclick=()=>{$('end').hidden=true};
+  const tick=()=>{const n=new Date(),m=new Date(n);m.setHours(24,0,0,0);const s=Math.floor((m-n)/1000);c.querySelector('#next').textContent='New photos in '+Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'};tick();setInterval(tick,30000);
+  $('end').hidden=false;$('go').textContent='See results';$('go').disabled=false;
+}
+$('go').onclick=()=>{if($('result').hidden){if(guess)reveal();else if(round>=ROUNDS)end()}else if(round>=ROUNDS)end();else show()};
+$('photo').onclick=()=>{$('zoom').firstChild.src=$('photo').src;$('zoom').hidden=false};
+$('zoom').onclick=()=>{$('zoom').hidden=true};
+addEventListener('keydown',e=>{if(e.key==='Escape'){$('zoom').hidden=true}if(e.key==='Enter'&&!$('go').disabled&&document.activeElement.tagName!=='BUTTON')$('go').click()});
+$('dayLbl').textContent='#'+(day+1);
+
+if(location.hash==='#test'){
+  const out=[];let fails=0;const ok=(c,m)=>{out.push((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+  ok(P.length>=50,'photo count '+P.length);
+  ok(P.every(p=>p[1]>BOUNDS[0][0]&&p[1]<BOUNDS[1][0]&&p[2]>BOUNDS[0][1]&&p[2]<BOUNDS[1][1]),'all photos inside the map bounds');
+  ok(P.every(p=>/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(p[3])&&p[5]&&/^https:\/\/commons\.wikimedia\.org\//.test(p[6])),'every photo has a Commons image, licence and page');
+  ok(new Set(P.map(p=>p[3])).size===P.length,'no duplicate photos');
+  const per=Math.floor(P.length/ROUNDS);let good=true;const seen=new Set();
+  for(let d=0;d<730;d++){const z=puzzle(d);if(z.length!==ROUNDS||new Set(z).size!==ROUNDS||z.some(i=>!(i>=0&&i<P.length)))good=false;
+    if(d%per===0)seen.clear();z.forEach(i=>{if(seen.has(i))good=false;seen.add(i)})}
+  ok(good,'two years of puzzles: 5 distinct photos a day, no repeats within a cycle ('+per+' days)');
+  ok(puzzle(3).join()===puzzle(3).join()&&puzzle(3).join()!==puzzle(4).join(),'puzzles are stable and change daily');
+  const castle=[51.4822,-3.1812],stadium=[51.4782,-3.1826];const d=km(...castle,...stadium);ok(d>0.4&&d<0.5,'distance castle to stadium '+d.toFixed(3)+' km');
+  ok(points(0)===1000&&points(0.1)===1000&&points(1)>500&&points(1)<600&&points(5)<50&&points(2)>points(3),'scoring curve');
+  ok(dayNum(new Date(2026,11,18,0,5))===0&&dayNum(new Date(2026,11,19,23,55))===1,'day number by local date');
+  const st=shareText(0,[{p:1000},{p:600},{p:300},{p:10},{p:850}]);ok(st.startsWith('Ble? #1')&&st.includes('2760/5000')&&[...st.split('\n')[1]].length===5,'share text');
+  document.body.replaceChildren($('testOut'));$('testOut').hidden=false;$('testOut').textContent=(fails?fails+' FAILED':'ALL PASSED')+'\n'+out.join('\n');
+}else{
+  initMap();
+  round=res.length;show();
+}
+</script>
+</body></html>
