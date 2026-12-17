@@ -66,7 +66,9 @@ button:focus-visible{outline:3px solid #2b7bff;outline-offset:2px}
 'use strict';
 // [title, lat, lon, image url, photographer, licence, file page]
 const P=__DATA__;
-const EPOCH=Date.UTC(2026,11,18),ROUNDS=5,BOUNDS=[[51.37,-3.40],[51.58,-3.02]];
+// maptap-style: each guess scores 0-100, later rounds count double or triple, perfect game = 1000
+const MULT=[1,1,2,3,3];
+const EPOCH=Date.UTC(2026,11,17),ROUNDS=5,BOUNDS=[[51.37,-3.40],[51.58,-3.02]];
 const $=id=>document.getElementById(id);
 
 // ---- pure helpers ----
@@ -75,15 +77,15 @@ function perm(n,seed){const a=[...Array(n).keys()],r=rng(seed);for(let i=n-1;i>0
 // each cycle is a fresh shuffle cut into days, so no photo repeats until every photo has been used
 function puzzle(day){const per=Math.floor(P.length/ROUNDS),c=Math.floor(day/per),s=day%per;return perm(P.length,9001+c).slice(s*ROUNDS,s*ROUNDS+ROUNDS)}
 function km(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
-const points=d=>d<=0.1?1000:Math.round(1000*Math.exp(-(d-0.1)/1.5));
-const sq=p=>p>=800?'\u{1F7E9}':p>=500?'\u{1F7E8}':p>=200?'\u{1F7E7}':'\u{1F7E5}';
-const cls=p=>p>=800?'g':p>=500?'y':p>=200?'o':'r';
+const points=d=>d<=0.1?100:Math.round(100*Math.exp(-(d-0.1)/1.5));
+const sq=p=>p>=80?'\u{1F7E9}':p>=50?'\u{1F7E8}':p>=20?'\u{1F7E7}':'\u{1F7E5}';
+const cls=p=>p>=80?'g':p>=50?'y':p>=20?'o':'r';
 const fmtD=d=>d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km';
 const dayNum=(now=new Date())=>Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-EPOCH)/864e5);
-const shareText=(day,res)=>'Ble? #'+(day+1)+' \u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F} '+res.reduce((a,r)=>a+r.p,0)+'/'+ROUNDS*1000+'\n'+res.map(r=>sq(r.p)).join('')+'\nhttps://noclasss.github.io/ble/';
+const shareText=(day,res)=>'Ble? #'+(day+1)+' \u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F} '+res.reduce((a,r)=>a+r.p,0)+'/1000\n'+res.map(r=>r.s+sq(r.s)).join(' ')+'\nhttps://noclasss.github.io/ble/';
 
 // ---- game ----
-const day=Math.max(0,dayNum()),ids=puzzle(day),KEY='ble-'+day;
+const day=Math.max(0,dayNum()),ids=puzzle(day),KEY='ble2-'+day;
 let round=0,res=JSON.parse(localStorage[KEY]||'[]'),guess=null,map,pin,layer;
 function initMap(){
   map=L.map('map',{maxBounds:BOUNDS,maxBoundsViscosity:.8,minZoom:11}).setView([51.49,-3.19],12);
@@ -91,7 +93,7 @@ function initMap(){
   layer=L.layerGroup().addTo(map);
   map.on('click',e=>{if(round>=ROUNDS||$('result').hidden===false)return;guess=e.latlng;if(pin)pin.setLatLng(guess);else pin=L.marker(guess).addTo(map);$('go').disabled=false;$('hint').textContent='Happy? Press Guess'});
 }
-function dots(){$('dots').replaceChildren(...Array.from({length:ROUNDS},(_,i)=>{const d=document.createElement('i');d.className=res[i]?cls(res[i].p):i===round?'on':'';return d}))}
+function dots(){$('dots').replaceChildren(...Array.from({length:ROUNDS},(_,i)=>{const d=document.createElement('i');d.title='Round '+(i+1)+': x'+MULT[i]+' points';d.className=res[i]?cls(res[i].s):i===round?'on':'';return d}))}
 function total(){return res.reduce((a,r)=>a+r.p,0)}
 function show(){
   dots();$('scoreLbl').textContent=total()+' pts';
@@ -100,14 +102,14 @@ function show(){
   img.classList.add('loading');img.onload=()=>img.classList.remove('loading');
   img.onerror=()=>{img.alt='Photo failed to load. Skip with any guess.';img.classList.remove('loading')};
   img.src=p[3];
-  $('credit').textContent='Round '+(round+1)+' of '+ROUNDS+' · Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
+  $('credit').textContent='Round '+(round+1)+' of '+ROUNDS+(MULT[round]>1?' · ×'+MULT[round]+' points!':'')+' · Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
   $('result').hidden=true;layer.clearLayers();if(pin){pin.remove();pin=null}guess=null;
   $('go').textContent='Guess';$('go').disabled=true;$('hint').textContent='Tap the map to drop your pin';
   map.setView([51.49,-3.19],12);
 }
 function reveal(){
-  const p=P[ids[round]],d=km(guess.lat,guess.lng,p[1],p[2]),pt=points(d);
-  res[round]={p:pt,d};localStorage[KEY]=JSON.stringify(res);
+  const p=P[ids[round]],d=km(guess.lat,guess.lng,p[1],p[2]),sc=points(d),m=MULT[round],pt=sc*m;
+  res[round]={s:sc,p:pt,d};localStorage[KEY]=JSON.stringify(res);
   const ans=L.circleMarker([p[1],p[2]],{radius:9,color:'#fff',weight:3,fillColor:'#00843d',fillOpacity:1}).addTo(layer);
   L.polyline([guess,[p[1],p[2]]],{color:'#c8102e',dashArray:'6 8',weight:3}).addTo(layer);
   map.fitBounds(L.latLngBounds([guess,[p[1],p[2]]]).pad(.4),{maxZoom:16});
@@ -115,7 +117,7 @@ function reveal(){
   const r=$('result');r.replaceChildren();
   const h=document.createElement('h3');h.textContent=p[0];
   const s=document.createElement('div');s.innerHTML='<span class="pts"></span> &nbsp;<span class="d"></span>';
-  s.querySelector('.pts').textContent='+'+pt;s.querySelector('.d').textContent=fmtD(d)+' away'+(pt===1000?' \u{1F3AF} spot on!':'');
+  s.querySelector('.pts').textContent='+'+pt;s.querySelector('.d').textContent=(m>1?'('+sc+' × '+m+') · ':'')+fmtD(d)+' away'+(sc===100?' \u{1F3AF} spot on!':'');
   const a=document.createElement('a');a.href=p[6];a.target='_blank';a.rel='noopener';a.textContent='About this photo';a.style.fontSize='13px';
   r.append(h,s,a);r.hidden=false;
   $('credit').textContent='Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
@@ -123,14 +125,14 @@ function reveal(){
   $('go').textContent=round>=ROUNDS?'See results':'Next photo';$('go').disabled=false;$('hint').textContent='';
 }
 function end(){
-  const st=JSON.parse(localStorage['ble-stats']||'{}');
-  if(!st[day]){st[day]=total();localStorage['ble-stats']=JSON.stringify(st)}
+  const st=JSON.parse(localStorage['ble2-stats']||'{}');
+  if(!st[day]){st[day]=total();localStorage['ble2-stats']=JSON.stringify(st)}
   const all=Object.values(st),best=Math.max(...all),avg=Math.round(all.reduce((a,b)=>a+b,0)/all.length);
   const c=$('end').firstChild,t=total(),txt=shareText(day,res);
   c.innerHTML='<h2 id="endH"></h2><div class="big"></div><div class="share"></div><div class="rows"></div><div class="stats"></div><p></p><button id="copy">Copy result</button> <button class="alt" id="close">Look at the map</button><p class="sub" id="next"></p>';
-  c.querySelector('h2').textContent=t>=4000?'Proper Cardiffian! \u{1F409}':t>=2500?'Tidy! \u{1F44C}':t>=1200?'Not bad, butt':'Lost in the Bay? \u{1F643}';
-  c.querySelector('.big').textContent=t+' / '+ROUNDS*1000;
-  c.querySelector('.share').textContent=res.map(r=>sq(r.p)).join('');
+  c.querySelector('h2').textContent=t>=900?'Proper Cardiffian! \u{1F409}':t>=700?'Tidy! \u{1F44C}':t>=450?'Not bad, butt':'Lost in the Bay? \u{1F643}';
+  c.querySelector('.big').textContent=t+' / 1000';
+  c.querySelector('.share').textContent=res.map(r=>sq(r.s)).join('');
   c.querySelector('.rows').replaceChildren(...ids.map((id,i)=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=P[id][0];b.textContent=res[i]?res[i].p+' · '+fmtD(res[i].d):'-';d.append(a,b);return d}));
   c.querySelector('.stats').innerHTML='<span><b></b>played</span><span><b></b>average</span><span><b></b>best</span>';
   c.querySelectorAll('.stats b').forEach((b,i)=>b.textContent=[all.length,avg,best][i]);
@@ -157,9 +159,10 @@ if(location.hash==='#test'){
   ok(good,'two years of puzzles: 5 distinct photos a day, no repeats within a cycle ('+per+' days)');
   ok(puzzle(3).join()===puzzle(3).join()&&puzzle(3).join()!==puzzle(4).join(),'puzzles are stable and change daily');
   const castle=[51.4822,-3.1812],stadium=[51.4782,-3.1826];const d=km(...castle,...stadium);ok(d>0.4&&d<0.5,'distance castle to stadium '+d.toFixed(3)+' km');
-  ok(points(0)===1000&&points(0.1)===1000&&points(1)>500&&points(1)<600&&points(5)<50&&points(2)>points(3),'scoring curve');
-  ok(dayNum(new Date(2026,11,18,0,5))===0&&dayNum(new Date(2026,11,19,23,55))===1,'day number by local date');
-  const st=shareText(0,[{p:1000},{p:600},{p:300},{p:10},{p:850}]);ok(st.startsWith('Ble? #1')&&st.includes('2760/5000')&&[...st.split('\n')[1]].length===5,'share text');
+  ok(points(0)===100&&points(0.1)===100&&points(1)>50&&points(1)<60&&points(5)<5&&points(2)>points(3),'scoring curve 0-100');
+  ok(MULT.length===ROUNDS&&MULT.reduce((a,m)=>a+100*m,0)===1000,'perfect game is 1000');
+  ok(dayNum(new Date(2026,11,17,0,5))===0&&dayNum(new Date(2026,11,18,23,55))===1,'day number by local date');
+  const st=shareText(0,[{s:100,p:100},{s:60,p:60},{s:30,p:60},{s:1,p:3},{s:85,p:255}]);ok(st.startsWith('Ble? #1')&&st.includes('478/1000')&&st.split('\n')[1]==='100\u{1F7E9} 60\u{1F7E8} 30\u{1F7E7} 1\u{1F7E5} 85\u{1F7E9}','share text');
   document.body.replaceChildren($('testOut'));$('testOut').hidden=false;$('testOut').textContent=(fails?fails+' FAILED':'ALL PASSED')+'\n'+out.join('\n');
 }else{
   initMap();
