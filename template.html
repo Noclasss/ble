@@ -5,54 +5,78 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script>document.documentElement.dataset.theme=localStorage['ble-theme']||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')</script>
 <style>
-:root{--red:#c8102e;--green:#00843d;--ink:#1b1b1f;--paper:#faf7f2;--line:#e4ded3;--muted:#6b6660}
+:root{--red:#c8102e;--red-d:#8a0b20;--green:#00843d;--ink:#1b1b1f;--bg:#f4f1ea;--card:#fff;--line:#e4ded3;--muted:#6b6660;--glass:rgba(255,255,255,.9);color-scheme:light}
+[data-theme=dark]{--red:#ef3b55;--red-d:#9c1730;--green:#2fbf71;--ink:#eceae6;--bg:#0e1014;--card:#181b21;--line:#2a2f38;--muted:#9a9ba3;--glass:rgba(24,27,33,.9);color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper)}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:3px solid var(--red);background:#fff}
-.logo{font:900 34px/1 Fraunces,Georgia,serif;letter-spacing:-1px;margin:0}.logo span{color:var(--red)}
-.sub{font-size:13px;color:var(--muted)}
+html,body{height:100%}
+body{margin:0;font:16px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;min-height:100dvh;transition:background .25s,color .25s}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:3px solid var(--red);background:var(--card)}
+.brand{display:flex;align-items:baseline;gap:12px;min-width:0}
+.logo{font:900 32px/1 Fraunces,Georgia,serif;letter-spacing:-1px;margin:0}.logo span{color:var(--red)}
+.sub{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hdr-r{display:flex;gap:8px;align-items:center}
-.pill{white-space:nowrap;background:var(--paper);border:2px solid var(--line);border-radius:999px;padding:3px 12px;font-weight:700;font-size:14px}
-main{max-width:1200px;margin:auto;padding:14px;display:grid;grid-template-columns:1.1fr 1fr;gap:14px}
-@media(max-width:860px){main{grid-template-columns:1fr}#map{height:52vh!important}}
-.card{background:#fff;border:2px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 6px 20px #0000000d}
-#photoBox{position:relative;background:#111;aspect-ratio:4/3;display:grid;place-items:center}
-#photo{max-width:100%;max-height:100%;object-fit:contain;display:block;cursor:zoom-in;transition:opacity .3s}
+.pill{white-space:nowrap;background:var(--bg);border:2px solid var(--line);border-radius:999px;padding:3px 12px;font-weight:700;font-size:14px}
+#theme{background:var(--bg);color:var(--ink);border:2px solid var(--line);box-shadow:none;padding:4px 9px;font-size:18px;line-height:1;border-radius:999px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;padding:12px;width:100%}
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 8px 24px #0000001a;display:flex;flex-direction:column;min-height:0}
+#photoBox{position:relative;flex:1;min-height:0;background:#0b0b0d;overflow:hidden}
+#photoBox:before{content:'';position:absolute;inset:-40px;background:var(--img) center/cover;filter:blur(28px) brightness(.55) saturate(1.2);transition:background-image .3s}
+#photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;cursor:zoom-in;transition:opacity .35s}
 #photo.loading{opacity:0}
-#credit{font-size:12px;color:var(--muted);padding:8px 12px;border-top:1px solid var(--line)}#credit a{color:inherit}
-.dots{display:flex;gap:6px;padding:10px 12px}.dots i{flex:1;height:8px;border-radius:4px;background:var(--line)}.dots i.on{background:var(--ink)}
-.dots i.g{background:var(--green)}.dots i.y{background:#f2b705}.dots i.o{background:#f27405}.dots i.r{background:var(--red)}
-#map{height:min(70vh,620px);cursor:crosshair}
+.chip{position:absolute;top:12px;left:12px;z-index:2;background:var(--glass);color:var(--ink);backdrop-filter:blur(6px);border-radius:999px;padding:5px 12px;font-weight:700;font-size:14px;box-shadow:0 2px 10px #0003}
+.chip b{color:var(--red)}
+#zoomHint{position:absolute;top:12px;right:12px;z-index:2;background:#0008;color:#fff;border-radius:999px;padding:4px 10px;font-size:12px;pointer-events:none}
+#credit{position:absolute;left:0;right:0;bottom:0;z-index:1;font-size:12px;color:#fffd;padding:22px 12px 8px;background:linear-gradient(transparent,#000a);pointer-events:none}
+.dots{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line)}
+.dots i{flex:1;height:22px;border-radius:7px;background:var(--line);display:grid;place-items:center;font:700 12px Inter,sans-serif;font-style:normal;color:var(--muted);transition:background .3s}
+.dots i.on{background:var(--ink);color:var(--card)}
+.dots i.g,.dots i.y,.dots i.o,.dots i.r{color:#fff}
+.dots i.g{background:var(--green)}.dots i.y{background:#e0a800}.dots i.o{background:#f27405}.dots i.r{background:var(--red)}
+#map{flex:1;min-height:0;cursor:crosshair;background:var(--bg)}
 .bar{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border-top:1px solid var(--line)}
-button{font:700 16px Inter,sans-serif;border:0;border-radius:12px;padding:11px 20px;background:var(--red);color:#fff;cursor:pointer;box-shadow:0 3px 0 #8a0b20}
-button:disabled{background:#bbb;box-shadow:0 3px 0 #999;cursor:not-allowed}
-button.alt{background:var(--ink);box-shadow:0 3px 0 #000}
+button{font:700 16px Inter,sans-serif;border:0;border-radius:12px;padding:11px 22px;background:var(--red);color:#fff;cursor:pointer;box-shadow:0 3px 0 var(--red-d);transition:transform .08s}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--red-d)}
+button:disabled{background:var(--line);color:var(--muted);box-shadow:none;cursor:not-allowed}
+button.alt{background:var(--ink);color:var(--card);box-shadow:0 3px 0 #0006}
 button:focus-visible{outline:3px solid #2b7bff;outline-offset:2px}
 #hint{color:var(--muted);font-size:14px}
-#result{padding:12px 14px;border-top:1px solid var(--line);animation:up .35s ease-out}
-#result h3{margin:0 0 2px;font:900 22px Fraunces,Georgia,serif}
+#result{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;background:var(--glass);backdrop-filter:blur(8px);border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px #0005;animation:up .35s ease-out}
+#result h3{margin:0 0 2px;font:900 22px/1.15 Fraunces,Georgia,serif}
+#result a{color:var(--muted);font-size:12px}
 .pts{font:900 30px Fraunces,Georgia,serif;color:var(--green)}
-@keyframes up{from{transform:translateY(8px);opacity:0}}
-#end{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:2000}
-#end .card{max-width:440px;width:100%;padding:22px;text-align:center}
+@keyframes up{from{transform:translateY(10px);opacity:0}}
+#end{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:16px;z-index:2000;overflow:auto}
+#end .card{max-width:460px;width:100%;padding:24px;text-align:center;display:block}
 #end h2{margin:0;font:900 30px Fraunces,Georgia,serif}
-.big{font:900 56px/1 Fraunces,Georgia,serif;margin:8px 0;color:var(--red)}
+.big{font:900 60px/1 Fraunces,Georgia,serif;margin:8px 0;color:var(--red)}
 .share{font-size:24px;letter-spacing:2px;margin:8px 0}
-.rows{text-align:left;font-size:14px;margin:10px 0;border-top:1px solid var(--line)}.rows div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
-.stats{display:flex;justify-content:center;gap:18px;margin:10px 0;font-size:13px;color:var(--muted)}.stats b{display:block;font-size:22px;color:var(--ink)}
+.rows{text-align:left;font-size:14px;margin:10px 0;border-top:1px solid var(--line)}.rows div{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.stats{display:flex;justify-content:center;gap:22px;margin:12px 0;font-size:13px;color:var(--muted)}.stats b{display:block;font-size:24px;color:var(--ink)}
+[data-theme=dark] .leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7)}
+[data-theme=dark] .leaflet-bar a{background:var(--card);color:var(--ink);border-color:var(--line)}
+[data-theme=dark] .leaflet-control-attribution{background:#181b21cc!important;color:var(--muted)}
+[data-theme=dark] .leaflet-control-attribution a{color:#8fb8ff}
+.leaflet-tooltip{font-weight:700}
+[data-theme=dark] .leaflet-tooltip{background:var(--card);color:var(--ink);border-color:var(--line)}[data-theme=dark] .leaflet-tooltip-top:before{border-top-color:var(--card)}
+@media(max-width:860px){
+  body{min-height:100dvh}
+  main{grid-template-columns:1fr;grid-template-rows:42dvh minmax(340px,1fr);padding:8px;gap:8px}
+  .sub{display:none}
+  .bar{position:sticky;bottom:0;background:var(--card)}
+  #result h3{font-size:18px}.pts{font-size:24px}
+}
 #zoom{position:fixed;inset:0;background:#000e;z-index:3000;display:grid;place-items:center;cursor:zoom-out}#zoom img{max-width:96vw;max-height:94vh}
 .leaflet-container{font:inherit}
 #testOut{white-space:pre-wrap;font-family:monospace;padding:16px}
 </style></head><body>
-<header><div><h1 class="logo">Ble<span>?</span></h1><div class="sub">Where in Cardiff was this photo taken?</div></div>
-<div class="hdr-r"><span class="pill" id="dayLbl"></span><span class="pill" id="scoreLbl">0</span></div></header>
+<header><div class="brand"><h1 class="logo">Ble<span>?</span></h1><div class="sub">Where in Cardiff was this photo taken?</div></div>
+<div class="hdr-r"><span class="pill" id="dayLbl"></span><span class="pill" id="scoreLbl">0</span><button id="theme" type="button"></button></div></header>
 <main id="game">
   <section class="card">
-    <div id="photoBox"><img id="photo" alt="Mystery photo somewhere in Cardiff" class="loading"></div>
+    <div id="photoBox"><img id="photo" alt="Mystery photo somewhere in Cardiff" class="loading"><span class="chip" id="chip"></span><span id="zoomHint">tap to enlarge</span><div id="credit"></div><div id="result" hidden aria-live="polite"></div></div>
     <div class="dots" id="dots" aria-label="Rounds"></div>
-    <div id="credit"></div>
-    <div id="result" hidden aria-live="polite"></div>
   </section>
   <section class="card">
     <div id="map" aria-label="Map of Cardiff. Click to place your guess."></div>
@@ -93,7 +117,7 @@ function initMap(){
   layer=L.layerGroup().addTo(map);
   map.on('click',e=>{if(round>=ROUNDS||$('result').hidden===false)return;guess=e.latlng;if(pin)pin.setLatLng(guess);else pin=L.marker(guess).addTo(map);$('go').disabled=false;$('hint').textContent='Happy? Press Guess'});
 }
-function dots(){$('dots').replaceChildren(...Array.from({length:ROUNDS},(_,i)=>{const d=document.createElement('i');d.title='Round '+(i+1)+': x'+MULT[i]+' points';d.className=res[i]?cls(res[i].s):i===round?'on':'';return d}))}
+function dots(){$('dots').replaceChildren(...Array.from({length:ROUNDS},(_,i)=>{const d=document.createElement('i');d.title='Round '+(i+1)+': x'+MULT[i]+' points';d.className=res[i]?cls(res[i].s):i===round?'on':'';d.textContent=res[i]?res[i].p:'×'+MULT[i];return d}))}
 function total(){return res.reduce((a,r)=>a+r.p,0)}
 function show(){
   dots();$('scoreLbl').textContent=total()+' pts';
@@ -101,8 +125,9 @@ function show(){
   const p=P[ids[round]],img=$('photo');
   img.classList.add('loading');img.onload=()=>img.classList.remove('loading');
   img.onerror=()=>{img.alt='Photo failed to load. Skip with any guess.';img.classList.remove('loading')};
-  img.src=p[3];
-  $('credit').textContent='Round '+(round+1)+' of '+ROUNDS+(MULT[round]>1?' · ×'+MULT[round]+' points!':'')+' · Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
+  img.src=p[3];$('photoBox').style.setProperty('--img','url('+JSON.stringify(p[3])+')');
+  const chip=$('chip');chip.replaceChildren('Round '+(round+1)+' of '+ROUNDS);if(MULT[round]>1){const b=document.createElement('b');b.textContent=' · ×'+MULT[round]+' points';chip.append(b)}
+  $('credit').hidden=false;$('credit').textContent='Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
   $('result').hidden=true;layer.clearLayers();if(pin){pin.remove();pin=null}guess=null;
   $('go').textContent='Guess';$('go').disabled=true;$('hint').textContent='Tap the map to drop your pin';
   map.setView([51.49,-3.19],12);
@@ -118,9 +143,9 @@ function reveal(){
   const h=document.createElement('h3');h.textContent=p[0];
   const s=document.createElement('div');s.innerHTML='<span class="pts"></span> &nbsp;<span class="d"></span>';
   s.querySelector('.pts').textContent='+'+pt;s.querySelector('.d').textContent=(m>1?'('+sc+' × '+m+') · ':'')+fmtD(d)+' away'+(sc===100?' \u{1F3AF} spot on!':'');
-  const a=document.createElement('a');a.href=p[6];a.target='_blank';a.rel='noopener';a.textContent='About this photo';a.style.fontSize='13px';
+  const a=document.createElement('a');a.href=p[6];a.target='_blank';a.rel='noopener';a.textContent='About this photo';
   r.append(h,s,a);r.hidden=false;
-  $('credit').textContent='Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
+  $('credit').hidden=true;a.textContent='Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+') · about this photo';
   round++;dots();$('scoreLbl').textContent=total()+' pts';
   $('go').textContent=round>=ROUNDS?'See results':'Next photo';$('go').disabled=false;$('hint').textContent='';
 }
@@ -146,6 +171,8 @@ $('photo').onclick=()=>{$('zoom').firstChild.src=$('photo').src;$('zoom').hidden
 $('zoom').onclick=()=>{$('zoom').hidden=true};
 addEventListener('keydown',e=>{if(e.key==='Escape'){$('zoom').hidden=true}if(e.key==='Enter'&&!$('go').disabled&&document.activeElement.tagName!=='BUTTON')$('go').click()});
 $('dayLbl').textContent='#'+(day+1);
+const themeBtn=$('theme'),setTheme=t=>{document.documentElement.dataset.theme=t;themeBtn.textContent=t==='dark'?'\u2600\uFE0F':'\u{1F319}';themeBtn.title=themeBtn.ariaLabel='Switch to '+(t==='dark'?'light':'dark')+' mode'};
+setTheme(document.documentElement.dataset.theme);themeBtn.onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';localStorage['ble-theme']=t;setTheme(t)};
 
 if(location.hash==='#test'){
   const out=[];let fails=0;const ok=(c,m)=>{out.push((c?'PASS ':'FAIL ')+m);if(!c)fails++};
