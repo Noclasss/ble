@@ -7,7 +7,8 @@ P=[[rename.get(c['title'],c['title']),round(c['lat'],5),round(c['lon'],5),c['thu
 # corrected pins: where the photo was taken, by Commons file name
 FIX={'The_Hayes_South_in_Cardiff.JPG':['The Hayes',51.4784,-3.1754],
      'The_Vulcan_Hotel_in_St_Fagans.jpg':['The Vulcan, St Fagans',51.48763,-3.27848],
-     'Foreshore_at_Lavernock_Point_-_geograph.org.uk_-_836062.jpg':['Lavernock Point, looking to Penarth Head',51.40794,-3.1686]}
+     'Foreshore_at_Lavernock_Point_-_geograph.org.uk_-_836062.jpg':['Lavernock Point, looking to Penarth Head',51.40794,-3.1686],
+     'Cruise_ship_Braemar_in_Queen_Alexandra_Dock,_Cardiff_(28281448544).jpg':['Cardiff Docks, seen from Penarth',51.44358,-3.1746]}
 for p in P:p[:3]=FIX.pop(p[6].split('File:')[1],p[:3])
 assert not FIX,FIX
 s=open('template.html',encoding='utf-8').read().replace('__DATA__',json.dumps(P,separators=(',',':')))

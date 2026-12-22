@@ -61,13 +61,23 @@ button.small{font-size:13px;padding:5px 12px;border-radius:9px;box-shadow:none;m
 [data-theme=dark] .leaflet-control-attribution a{color:#8fb8ff}
 .leaflet-tooltip{font-weight:700}
 [data-theme=dark] .leaflet-tooltip{background:var(--card);color:var(--ink);border-color:var(--line)}[data-theme=dark] .leaflet-tooltip-top:before{border-top-color:var(--card)}
-@media(max-width:860px){
-  body{min-height:100dvh}
-  main{grid-template-columns:1fr;grid-template-rows:42dvh minmax(340px,1fr);padding:8px;gap:8px}
-  .sub{display:none}
-  .bar{position:sticky;bottom:0;background:var(--card)}
-  #result h3{font-size:18px}.pts{font-size:24px}
+@media(max-width:860px),(max-height:500px){
+  /* whole game on one screen: photo on top, map fills the rest, Guess button always visible */
+  html,body{height:100dvh;min-height:0;overflow:hidden}
+  header{padding:6px 10px;border-bottom-width:2px}.logo{font-size:24px}.pill{font-size:12px;padding:2px 8px}#theme{font-size:15px;padding:2px 7px}
+  main{grid-template-columns:1fr;grid-template-rows:minmax(0,40fr) minmax(0,60fr);padding:6px;gap:6px}
+  .card{border-radius:14px}
+  header .sub,#zoomHint{display:none}
+  .chip{top:8px;left:8px;font-size:12px;padding:3px 9px}
+  #credit{font-size:10px;padding:14px 8px 5px}
+  .dots{padding:6px 8px;gap:4px}.dots i{height:18px;font-size:11px}
+  .bar{padding:6px 8px}#hint{font-size:13px}button{padding:9px 16px;font-size:15px}
+  #result{left:6px;right:6px;bottom:6px;padding:8px 10px}#result h3{font-size:17px}.pts{font-size:22px}
+  #end{align-items:start;padding:10px}#end .card{padding:16px}#end h2{font-size:22px}.big{font-size:40px;white-space:nowrap}.share{font-size:20px;margin:4px 0}.rows{font-size:13px;margin:6px 0}.rows div{padding:4px 0}.stats{margin:8px 0;gap:14px}.stats b{font-size:20px}
+  #result a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#result br{display:none}.rows b{white-space:nowrap}
 }
+/* phone on its side: photo and map next to each other */
+@media(max-height:500px) and (orientation:landscape){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
 #zoom{position:fixed;inset:0;background:#000e;z-index:3000;display:grid;place-items:center;cursor:zoom-out}#zoom img{max-width:96vw;max-height:94vh}
 .leaflet-container{font:inherit}
 #testOut{white-space:pre-wrap;font-family:monospace;padding:16px}
