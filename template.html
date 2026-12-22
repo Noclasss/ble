@@ -42,6 +42,7 @@ button:disabled{background:var(--line);color:var(--muted);box-shadow:none;cursor
 button.alt{background:var(--ink);color:var(--card);box-shadow:0 3px 0 #0006}
 button:focus-visible{outline:3px solid #2b7bff;outline-offset:2px}
 #hint{color:var(--muted);font-size:14px}
+button.small{font-size:13px;padding:5px 12px;border-radius:9px;box-shadow:none;margin-top:6px}.rows button.small{margin:0}.rows b{margin-left:auto}
 #result{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;background:var(--glass);backdrop-filter:blur(8px);border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px #0005;animation:up .35s ease-out}
 #result h3{margin:0 0 2px;font:900 22px/1.15 Fraunces,Georgia,serif}
 #result a{color:var(--muted);font-size:12px}
@@ -108,8 +109,16 @@ const fmtD=d=>d<1?Math.round(d*1000)+' m':d.toFixed(1)+' km';
 const dayNum=(now=new Date())=>Math.floor((Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())-EPOCH)/864e5);
 const shareText=(day,res)=>'Ble? #'+(day+1)+' \u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F} '+res.reduce((a,r)=>a+r.p,0)+'/1000\n'+res.map(r=>r.s+sq(r.s)).join(' ')+'\nhttps://noclasss.github.io/ble/';
 
+// #dispute=<photo>[,<lat>,<lng>] opens the dispute screen; with a pin it is the link people share
+// shortcut: <photo> is its place in the list, so reordering photos breaks old links; use the Commons file name if that starts happening
+function parseDispute(hash){const m=hash.match(/^#dispute=(\d+)(?:,(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?))?$/);if(!m||!P[m[1]])return null;
+  const la=+m[2],lo=+m[3],ok=Math.abs(la-51.475)<.5&&Math.abs(lo+3.21)<.5;return{id:+m[1],at:ok?[la,lo]:null}}
+const disputeLink=(id,at)=>'#dispute='+id+(at?','+at.map(x=>x.toFixed(5)).join():'');
+
 // ---- game ----
 const day=Math.max(0,dayNum()),ids=puzzle(day),KEY='ble2-'+day;
+// one-off: The Hayes pin was wrong in game #6 (22 Dec 2026), so everyone gets a fresh go at it; safe to delete after that day
+if(day===5&&!localStorage['ble-reset-5']){localStorage['ble-reset-5']=1;localStorage.removeItem(KEY);const st=JSON.parse(localStorage['ble2-stats']||'{}');delete st[5];localStorage['ble2-stats']=JSON.stringify(st)}
 let round=0,res=JSON.parse(localStorage[KEY]||'[]'),guess=null,map,pin,layer;
 function initMap(){
   map=L.map('map',{maxBounds:BOUNDS,maxBoundsViscosity:.8,minZoom:11}).setView([51.49,-3.19],12);
@@ -119,13 +128,18 @@ function initMap(){
 }
 function dots(){$('dots').replaceChildren(...Array.from({length:ROUNDS},(_,i)=>{const d=document.createElement('i');d.title='Round '+(i+1)+': x'+MULT[i]+' points';d.className=res[i]?cls(res[i].s):i===round?'on':'';d.textContent=res[i]?res[i].p:'×'+MULT[i];return d}))}
 function total(){return res.reduce((a,r)=>a+r.p,0)}
-function show(){
-  dots();$('scoreLbl').textContent=total()+' pts';
-  if(round>=ROUNDS)return end();
-  const p=P[ids[round]],img=$('photo');
+function setPhoto(p){
+  const img=$('photo');
   img.classList.add('loading');img.onload=()=>img.classList.remove('loading');
   img.onerror=()=>{img.alt='Photo failed to load. Skip with any guess.';img.classList.remove('loading')};
   img.src=p[3];$('photoBox').style.setProperty('--img','url('+JSON.stringify(p[3])+')');
+}
+function disputeBtn(id,label){const b=document.createElement('button');b.type='button';b.className='alt small';b.textContent=label;b.onclick=()=>{location.hash=disputeLink(id)};return b}
+function share(txt,btn){(navigator.share&&matchMedia('(pointer:coarse)').matches?navigator.share({text:txt}):navigator.clipboard.writeText(txt)).then(()=>btn.textContent='Copied!').catch(()=>{})}
+function show(){
+  dots();$('scoreLbl').textContent=total()+' pts';
+  if(round>=ROUNDS)return end();
+  const p=P[ids[round]];setPhoto(p);
   const chip=$('chip');chip.replaceChildren('Round '+(round+1)+' of '+ROUNDS);if(MULT[round]>1){const b=document.createElement('b');b.textContent=' · ×'+MULT[round]+' points';chip.append(b)}
   $('credit').hidden=false;$('credit').textContent='Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+')';
   $('result').hidden=true;layer.clearLayers();if(pin){pin.remove();pin=null}guess=null;
@@ -144,7 +158,7 @@ function reveal(){
   const s=document.createElement('div');s.innerHTML='<span class="pts"></span> &nbsp;<span class="d"></span>';
   s.querySelector('.pts').textContent='+'+pt;s.querySelector('.d').textContent=(m>1?'('+sc+' × '+m+') · ':'')+fmtD(d)+' away'+(sc===100?' \u{1F3AF} spot on!':'');
   const a=document.createElement('a');a.href=p[6];a.target='_blank';a.rel='noopener';a.textContent='About this photo';
-  r.append(h,s,a);r.hidden=false;
+  r.append(h,s,a,document.createElement('br'),disputeBtn(ids[round],'Dispute location'));r.hidden=false;
   $('credit').hidden=true;a.textContent='Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+') · about this photo';
   round++;dots();$('scoreLbl').textContent=total()+' pts';
   $('go').textContent=round>=ROUNDS?'See results':'Next photo';$('go').disabled=false;$('hint').textContent='';
@@ -158,18 +172,43 @@ function end(){
   c.querySelector('h2').textContent=t>=900?'Proper Cardiffian! \u{1F409}':t>=700?'Tidy! \u{1F44C}':t>=450?'Not bad, butt':'Lost in the Bay? \u{1F643}';
   c.querySelector('.big').textContent=t+' / 1000';
   c.querySelector('.share').textContent=res.map(r=>sq(r.s)).join('');
-  c.querySelector('.rows').replaceChildren(...ids.map((id,i)=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=P[id][0];b.textContent=res[i]?res[i].p+' · '+fmtD(res[i].d):'-';d.append(a,b);return d}));
+  c.querySelector('.rows').replaceChildren(...ids.map((id,i)=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=P[id][0];b.textContent=res[i]?res[i].p+' · '+fmtD(res[i].d):'-';d.append(a,b,disputeBtn(id,'Dispute'));return d}));
   c.querySelector('.stats').innerHTML='<span><b></b>played</span><span><b></b>average</span><span><b></b>best</span>';
   c.querySelectorAll('.stats b').forEach((b,i)=>b.textContent=[all.length,avg,best][i]);
-  c.querySelector('#copy').onclick=e=>{(navigator.share&&matchMedia('(pointer:coarse)').matches?navigator.share({text:txt}):navigator.clipboard.writeText(txt)).then(()=>e.target.textContent='Copied!').catch(()=>{})};
+  c.querySelector('#copy').onclick=e=>share(txt,e.target);
   c.querySelector('#close').onclick=()=>{$('end').hidden=true};
   const tick=()=>{const n=new Date(),m=new Date(n);m.setHours(24,0,0,0);const s=Math.floor((m-n)/1000);c.querySelector('#next').textContent='New photos in '+Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'};tick();setInterval(tick,30000);
   $('end').hidden=false;$('go').textContent='See results';$('go').disabled=false;
 }
+// separate screen: never touches the score or the saved game
+function dispute({id,at}){
+  const p=P[id],ours=[p[1],p[2]],r=$('result'),el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e};
+  setPhoto(p);$('chip').textContent='Location dispute';$('dots').hidden=$('scoreLbl').hidden=$('dayLbl').hidden=true;
+  const info=el('div',''),src=el('a','Photo: '+(p[4]||'Wikimedia Commons')+' ('+p[5]+') \u00B7 check the source'),back=el('button','Back to the game');
+  src.href=p[6];src.target='_blank';src.rel='noopener';
+  back.type='button';back.className='alt small';back.onclick=()=>{location.href=location.pathname};
+  r.replaceChildren(el('h3',p[0]),info,src,el('br',''),back);r.hidden=false;
+  const label=(m,t,direction)=>m.bindTooltip(t,{permanent:true,direction,offset:[0,direction==='top'?-8:8]});
+  const dot=(ll,fillColor)=>L.circleMarker(ll,{radius:9,color:'#fff',weight:3,fillColor,fillOpacity:1}).addTo(layer);
+  map.off('click');
+  const draw=()=>{
+    layer.clearLayers();label(dot(ours,'#00843d'),'Where we had it','top');
+    $('go').textContent='Share dispute';$('go').disabled=!at;
+    $('hint').textContent=at?'Tap again to move your pin':'Tap where you think it is';
+    info.textContent=at?'Disputed: the two pins are '+fmtD(km(...at,...ours))+' apart':'Think our pin is wrong? Drop yours on the map.';
+    if(!at)return;
+    label(dot(at,'#f27405'),'Where they think it is','bottom');
+    L.polyline([at,ours],{color:'#c8102e',dashArray:'6 8',weight:3}).addTo(layer);
+  };
+  draw();
+  if(at)map.fitBounds(L.latLngBounds([at,ours]).pad(.4),{maxZoom:16});else map.setView(ours,15);
+  map.on('click',e=>{at=[e.latlng.lat,e.latlng.lng];history.replaceState(null,'',disputeLink(id,at));draw()});
+  $('go').onclick=e=>share('Ble? location dispute (spoiler!): '+p[0]+'\n'+fmtD(km(...at,...ours))+' from where the game has it\nhttps://noclasss.github.io/ble/'+disputeLink(id,at),e.target);
+}
 $('go').onclick=()=>{if($('result').hidden){if(guess)reveal();else if(round>=ROUNDS)end()}else if(round>=ROUNDS)end();else show()};
 $('photo').onclick=()=>{$('zoom').firstChild.src=$('photo').src;$('zoom').hidden=false};
 $('zoom').onclick=()=>{$('zoom').hidden=true};
-addEventListener('keydown',e=>{if(e.key==='Escape'){$('zoom').hidden=true}if(e.key==='Enter'&&!$('go').disabled&&document.activeElement.tagName!=='BUTTON')$('go').click()});
+addEventListener('keydown',e=>{if(e.key==='Escape'){$('zoom').hidden=true}if(e.key==='Enter'&&!$('go').disabled&&!/^(BUTTON|A)$/.test(document.activeElement.tagName))$('go').click()});
 $('dayLbl').textContent='#'+(day+1);
 const themeBtn=$('theme'),setTheme=t=>{document.documentElement.dataset.theme=t;themeBtn.textContent=t==='dark'?'\u2600\uFE0F':'\u{1F319}';themeBtn.title=themeBtn.ariaLabel='Switch to '+(t==='dark'?'light':'dark')+' mode'};
 setTheme(document.documentElement.dataset.theme);themeBtn.onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';localStorage['ble-theme']=t;setTheme(t)};
@@ -190,10 +229,14 @@ if(location.hash==='#test'){
   ok(MULT.length===ROUNDS&&MULT.reduce((a,m)=>a+100*m,0)===1000,'perfect game is 1000');
   ok(dayNum(new Date(2026,11,17,0,5))===0&&dayNum(new Date(2026,11,18,23,55))===1,'day number by local date');
   const st=shareText(0,[{s:100,p:100},{s:60,p:60},{s:30,p:60},{s:1,p:3},{s:85,p:255}]);ok(st.startsWith('Ble? #1')&&st.includes('478/1000')&&st.split('\n')[1]==='100\u{1F7E9} 60\u{1F7E8} 30\u{1F7E7} 1\u{1F7E5} 85\u{1F7E9}','share text');
+  const dl=parseDispute(disputeLink(3,[51.48123,-3.17654]));ok(dl.id===3&&dl.at.join()==='51.48123,-3.17654','dispute link round-trips');
+  ok(parseDispute('#dispute=3').at===null&&parseDispute('#dispute=3,999,0').at===null&&parseDispute('#dispute=99999')===null&&parseDispute('#test')===null,'bad dispute links are ignored');
   document.body.replaceChildren($('testOut'));$('testOut').hidden=false;$('testOut').textContent=(fails?fails+' FAILED':'ALL PASSED')+'\n'+out.join('\n');
 }else{
   initMap();
-  round=res.length;show();
+  const dsp=parseDispute(location.hash);
+  if(dsp)dispute(dsp);else{round=res.length;show()}
+  addEventListener('hashchange',()=>location.reload());
 }
 </script>
 </body></html>
